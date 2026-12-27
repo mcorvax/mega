@@ -9,7 +9,7 @@ import { search } from './search.js'
 const dir = process.env.DATA_DIR || '.local'
 const database = join(dir, 'registry.sqlite')
 const staging = join(dir, 'import.sqlite')
-const upload = join(dir, 'upload.xlsx')
+const upload = join(dir, 'upload.tmp')
 let info
 let job
 
@@ -46,7 +46,7 @@ async function build(filename) {
     job = null
   } catch (error) {
     console.error(error.message)
-    job = { error: error.message.startsWith('Ожидаются') ? error.message : 'Не удалось прочитать реестр. Проверьте файл XLSX и свободное место на диске.' }
+    job = { error: error.message.startsWith('Ожида') ? error.message : 'Не удалось прочитать реестр. Проверьте файл XLSX или JSON и свободное место на диске.' }
   } finally {
     rmSync(upload, { force: true })
     rmSync(staging, { force: true })
@@ -80,8 +80,9 @@ async function handle(req, res) {
   if (job && !job.error) return send({ error: 'Идёт импорт.' }, 409)
   if (req.url === '/import') {
     const filename = basename(decodeURIComponent(req.headers['x-filename'] || ''))
-    if (!/\.xlsx$/i.test(filename) || !(Number(req.headers['content-length']) <= 512 * 1024 ** 2))
-      return send({ error: 'Выберите файл XLSX до 512 МБ.' }, 400)
+    const limit = /\.json$/i.test(filename) ? 4 * 1024 ** 3 : 512 * 1024 ** 2
+    if (!/\.(xlsx|json)$/i.test(filename) || !(Number(req.headers['content-length']) <= limit))
+      return send({ error: 'Выберите файл XLSX до 512 МБ или JSON до 4 ГБ.' }, 400)
     job = { uploading: true }
     try {
       await pipeline(req, createWriteStream(upload, { mode: 0o600 }))

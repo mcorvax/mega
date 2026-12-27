@@ -2,7 +2,7 @@
 
 MEGA is designed for local use on your computer. The burial registry is not
 included. To search, you’ll need to import your own copy of the Moscow registry
-in XLSX format.
+in XLSX or JSON format.
 
 ## Install and start
 
@@ -27,7 +27,7 @@ Linux, replace `x64` with `arm64`. On Intel Macs, replace `arm64` with `x64`.
 Windows uses PowerShell. Linux and macOS use curl, tar and sha256sum or shasum.
 
 Open http://127.0.0.1:3030 in a browser. On first use, choose your own copy of
-the Moscow burial registry (.xlsx) and click **Импортировать**. Keep the terminal
+the Moscow burial registry (.xlsx or .json) and click **Импортировать**. Keep the terminal
 open. To stop, press Ctrl+C. For subsequent launches repeat only the start command.
 
 If you already have Node.js and npm installed, you can also use `npm ci` and
@@ -35,10 +35,20 @@ If you already have Node.js and npm installed, you can also use `npm ci` and
 support on older hosts.
 
 Import and search run offline. The server binds to the loopback interface.
-The workbook and database are excluded from Git. Share the tracked source files
+Keep your registry outside the repository. Share the tracked source files
 only. Run `npm test` to check search behavior with synthetic inscriptions.
 
-## Workbook
+## Registry formats
+
+**JSON** (up to 4 GiB). Extract the .json file first if you downloaded a ZIP.
+MEGA reads the array of plots incrementally in Windows-1251 or UTF-8. The
+17 October 2025 export (`data-64023-2025-10-17.json`) uses `PlaceNumber`,
+`Cemetery`, `global_id`, an array of `Inscription` objects and `geoData` geometry.
+The importer skips plots without searchable inscriptions and uses the same
+date and duplicate handling as the workbook importer. Allow 4 GB of free disk
+space to import the October 2025 file. Its SQLite database takes about 2 GiB.
+
+**XLSX** (up to 512 MiB).
 
 Tested with the 19 March 2024 edition of «Реестр мест (участков) захоронений
 на городских кладбищах города Москвы». Each sheet needs the first-row headers

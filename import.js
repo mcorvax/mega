@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { createReadStream } from 'node:fs'
 import { parentPort, workerData } from 'node:worker_threads'
 import { openPromise } from 'yauzl'
 import { SaxesParser } from 'saxes'
@@ -68,6 +69,77 @@ async function readWorkbook(path, consume) {
   }
 }
 
+function registryDecoder(sample) {
+  // The Moscow export uses Windows-1251, but a resaved copy may be UTF-8.
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(sample, { stream: true })
+    return new TextDecoder('utf-8', { fatal: true })
+  } catch {
+    return new TextDecoder('windows-1251')
+  }
+}
+
+function registryRow(row) {
+  if (typeof row.PlaceNumber !== 'string' || typeof row.Cemetery !== 'string' ||
+      row.global_id == null || !Array.isArray(row.Inscription))
+    throw Error('Ожидаются поля PlaceNumber, Cemetery, global_id и массив Inscription.')
+  const text = row.Inscription.map(item => {
+    if (typeof item?.Inscription !== 'string') throw Error('Ожидаются строки Inscription в массиве надписей.')
+    return item.Inscription
+  }).join('\n')
+  const geo = row.geodata_center || row.geoData
+  return {
+    ...row,
+    global_id: String(row.global_id),
+    GraveType: row.GraveType ?? '',
+    HasTombstone: row.HasTombstone ?? '',
+    Inscription: text,
+    geodata_center: '',
+    geoData: typeof geo === 'string' ? geo : JSON.stringify(geo ?? null)
+  }
+}
+
+// Frame one object at a time and let JSON.parse validate its contents.
+// Braces in quoted inscriptions and escapes split across chunks are data.
+export async function readRegistryJson(file, consume) {
+  let decoder
+  let state = 'start'
+  let depth = 0
+  let quoted = false
+  let escaped = false
+  let partial = ''
+  for await (const chunk of createReadStream(file)) {
+    decoder ??= registryDecoder(chunk)
+    const text = decoder.decode(chunk, { stream: true })
+    let start = 0
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i]
+      if (depth) {
+        if (escaped) escaped = false
+        else if (quoted && ch === '\\') escaped = true
+        else if (ch === '"') quoted = !quoted
+        else if (!quoted && ch === '{') depth++
+        else if (!quoted && ch === '}' && --depth === 0) {
+          consume(registryRow(JSON.parse(partial + text.slice(start, i + 1))))
+          partial = ''
+          state = 'separator'
+        }
+      } else if (/[ \r\n\t]/.test(ch)) continue
+      else if (state === 'start' && ch === '[') state = 'first'
+      else if ((state === 'first' || state === 'separator') && ch === ']') state = 'done'
+      else if (state === 'separator' && ch === ',') state = 'next'
+      else if ((state === 'first' || state === 'next') && ch === '{') {
+        start = i
+        depth = 1
+      } else throw Error('Ожидается JSON-массив участков.')
+    }
+    if (depth) partial += text.slice(start)
+    if (partial.length > 8 * 1024 ** 2) throw Error('Слишком большая запись JSON.')
+  }
+  decoder?.decode()
+  if (state !== 'done') throw Error('Файл JSON пуст или обрывается до конца массива.')
+}
+
 function dateCode(text = '') {
   const match = text.match(/(?:^|\D)(?:(\d\d?)\.(\d\d?)\.)?(\d{4})(?!\d)/)
   if (!match) return null
@@ -101,7 +173,8 @@ async function build({ file, target, filename }) {
     const person = db.prepare('INSERT INTO people VALUES(NULL,?,?,?,?,?)')
     let plots = 0
     let people = 0
-    await readWorkbook(file, row => {
+    const read = /\.json$/i.test(filename) ? readRegistryJson : readWorkbook
+    await read(file, row => {
       const names = inscriptions(row.Inscription)
       if (!names.length) return
       plot.run(row.Cemetery, row.PlaceNumber, row.global_id, row.GraveType, row.HasTombstone,

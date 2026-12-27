@@ -133,36 +133,21 @@ function element(parent, tag, text) {
   return child
 }
 
-// Cemetery paths from https://epoisk.ru/burmsk/maps/ for the Moscow registry.
-const cemeteryPaths = new Map([
-  ['Алексеевское', 'alekseevskoe'],
-  ['Борисовское', 'borisovskoe'],
-  ['Бусиновское', 'businovskoe'],
-  ['Ваганьковское', 'vagankovskoe'],
-  ['Ваганьковское, Армянский участок', 'vagankovskoe-armyanskiy-uchastok'],
-  ['Вешняковское', 'veshnyakovskoe'],
-  ['Владыкинское', 'vladykinskoe'],
-  ['Востряковское (Центральное)', 'vostryakovskoe-tsentralnoe'],
-  ['Востряковское (Южное) иудейское', 'vostryakovskoe-yuzhnoe-iudeyskoe'],
-  ['Гольяновское', 'golyanovskoe'],
-  ['Долгопрудненское (Центральное)', 'dolgoprudnenskoe-tsentralnoe'],
-  ['Долгопрудненское (Южное)', 'dolgoprudnenskoe-yuzhnoe'],
-  ['Домодедовское', 'domodedovskoe'],
-  ['Калитниковское', 'kalitnikovskoe'],
-  ['Кленово', 'klenovo'],
-  ['Кунцевское', 'kuntsevskoe'],
-  ['Лукошкино', 'lukoshkino'],
-  ['Медведковское', 'medvedkovskoe'],
-  ['Новодевичье', 'novodeviche'],
-  ['Передельцевское', 'peredeltsevskoe'],
-  ['Рогожское', 'rogozhskoe'],
-  ['Свитино', 'svitino'],
-  ['Троице-Лыковское', 'troitse-lykovskoe'],
-  ['Химкинское', 'himkinskoe'],
-  ['Черкизовское', 'cherkizovskoe'],
-  ['Щапово', 'schapovo'],
-  ['Щербинское', 'scherbinskoe']
-])
+// Transliteration used by the E-poisk cemetery map directory.
+const cyrillic = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh',
+  з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o',
+  п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts',
+  ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya'
+}
+
+function cemeteryPath(name) {
+  return name.trim().toLowerCase()
+    .replace(/[а-яё]/g, letter => cyrillic[letter])
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/[\s-]+/g, '-')
+    .replace(/^-|-$/g, '')
+}
 
 function plotCenter(geo) {
   // Registry geometry stores longitude before latitude, including the closing vertex.
@@ -214,7 +199,7 @@ function showPlot(group, row) {
   const article = element(group, 'article', '')
   const heading = element(article, 'h3', 'Участок ' + row.number)
   if (row.gid) {
-    const path = cemeteryPaths.get(row.cemetery)
+    const path = cemeteryPath(row.cemetery)
     const url = path ? 'https://epoisk.ru/burmsk/cemetery/' + path + '/map/' : 'https://epoisk.ru/burmsk/'
     mapLink(heading, 'E', 'E-poisk', url + '?gid=' + encodeURIComponent(row.gid))
   }

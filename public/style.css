@@ -26,7 +26,7 @@ button:disabled { opacity: .5; cursor: default }
 .primary { background: #22569b; border-color: #22569b; color: white; min-width: 130px }
 .primary:hover { background: #194681 }
 :focus-visible { outline: 2px solid #22569b; outline-offset: 1px }
-[hidden], p:empty { display: none }
+[hidden], #upload[hidden], p:empty { display: none }
 #message, #progress { font-weight: 600 }
 #results section { margin-top: 20px; padding-bottom: 0; overflow-wrap: anywhere }
 #results h2 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px }
