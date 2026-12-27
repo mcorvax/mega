@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MEGA — Make Epoisk Great Again</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1 lang="en">MEGA — Make Epoisk Great Again</h1>
+    <button id="help">Как искать</button>
+    <button id="replace" hidden>Заменить базу</button>
+  </header>
+  <p>Поиск захоронений в Москве</p>
+  <p>MEGA предназначена для локального использования на вашем компьютере.
+    Реестр захоронений в комплект не входит. Для поиска импортируйте собственный файл XLSX.</p>
+  <p id="stats"></p>
+  <section id="setup" hidden>
+    <h2>Импорт реестра</h2>
+    <p>Выберите файл «Реестр мест (участков) захоронений на городских кладбищах города Москвы» в формате XLSX.
+    Данные хранятся на этом компьютере.</p>
+    <p id="warning" hidden>После успешного импорта новый реестр заменит текущую базу.</p>
+    <form id="upload">
+      <input type="file" accept=".xlsx" required aria-label="Файл реестра">
+      <button class="primary">Импортировать</button>
+      <button type="button" id="cancel" hidden>Отмена</button>
+    </form>
+    <p id="progress" role="status"></p>
+  </section>
+  <form id="search" autocomplete="off">
+    <fieldset disabled>
+      <div id="persons"></div>
+      <div class="location">
+        <label>Кладбище<select name="cemetery"></select></label>
+        <label>Номер участка<input name="number" placeholder="Номер или часть"></label>
+        <label>Global_id<input name="gid" placeholder="Идентификатор записи"></label>
+      </div>
+      <div class="actions">
+        <button class="primary" type="submit">Найти</button>
+        <button type="reset">Очистить</button>
+      </div>
+    </fieldset>
+  </form>
+  <p id="message" role="status"></p>
+  <div id="results"></div>
+  <nav hidden>
+    <button id="prev">Назад</button>
+    <span id="page"></span>
+    <button id="next">Далее</button>
+  </nav>
+</main>
+<dialog>
+  <form method="dialog"><button>Закрыть</button></form>
+  <h2>Как искать</h2>
+  <p>В поле ФИО введите фамилию, затем имя или отчество. Можно опускать окончания. Например, <b>Красновский Евген</b> найдёт также Красновскую Евгению. Буквы е и ё равнозначны.</p>
+  <p>Выберите режим «Без фамилии» для поиска по имени и отчеству или «В середине слов» для поиска по фрагменту.</p>
+  <ul>
+    <li><b>"Иванов"</b> или <b>Иванов$</b> — точная форма слова.</li>
+    <li><b>Е. И.</b> — только инициалы, <b>Е И</b> — также полные имена.</li>
+    <li><b>?</b> — один символ, <b>~</b> — один или ни одного, <b>*</b> — любое число символов.</li>
+    <li><b>Орлов | Соколов</b> — один из двух вариантов.</li>
+  </ul>
+  <p>Укажите год (1945), дату (09.05.1945) или границы периода включительно. Можно заполнить только одну границу.</p>
+  <p>Во второй строке задайте условия для другого человека на том же участке. В результатах показаны все надписи на найденном участке.</p>
+</dialog>
+</body>
+</html>
