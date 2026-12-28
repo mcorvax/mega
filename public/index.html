@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>MEGA — Make Epoisk Great Again</title>
+  <link rel="stylesheet" href="/leaflet.css">
   <link rel="stylesheet" href="/style.css">
+  <script src="/leaflet.js" defer></script>
+  <script src="/providers.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -55,7 +58,8 @@
 <dialog>
   <form method="dialog"><button>Закрыть</button></form>
   <h2>Как искать</h2>
-  <p>В поле ФИО введите фамилию, затем имя или отчество. Можно опускать окончания. Например, <b>Красновский Евген</b> найдёт также Красновскую Евгению. Буквы е и ё равнозначны.</p>
+  <p>Выберите порядок слов над полем имени. Он действует для обоих людей и сохраняется автоматически. Например, <b id="example">Иван Петрович Сидоров</b>. Можно опускать окончания. Буквы е и ё равнозначны.</p>
+  <p>Можно указать только фамилию или пропустить отчество. Пример поиска без отчества: <b id="short-example">Иван Сидоров</b>.</p>
   <p>Выберите режим «Без фамилии» для поиска по имени и отчеству или «В середине слов» для поиска по фрагменту.</p>
   <ul>
     <li><b>"Иванов"</b> или <b>Иванов$</b> — точная форма слова.</li>

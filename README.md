@@ -58,9 +58,51 @@ index build and database replacement. The tested database takes about 652 MiB.
 
 **Заменить базу** builds a separate database before replacing the current one.
 The app deletes the temporary upload after processing. To clear the local data,
-stop the server and delete the project's `.local` directory.
+stop the server and delete `.local/registry.sqlite`. Deleting the entire
+`.local` directory also clears the saved map keys and name order.
 
 ## Search
+
+Open **Карта участков** to see the selected plot in orange and nearby plots in
+blue. Select a boundary to view the plot number and indexed inscriptions. Zoom
+in to see individual outlines. **К выбранному участку** returns to the original
+result. **Границы участков** switches the overlay on and off.
+
+This layer uses the local registry. Older databases show the indexed plots.
+Reimport the workbook or JSON to include plots with boundaries but no searchable
+inscriptions. These additional plots appear only on the map. Opening the map
+requests background tiles for the visible area from the selected provider.
+The outlines and inscriptions remain available offline.
+
+Use the radio buttons beside **Границы участков** to switch backgrounds while
+keeping the same plot, zoom and boundaries.
+
+- **OpenStreetMap** is the default and works without a key.
+- **Google Maps** uses satellite imagery. Enable the
+  [Map Tiles API](https://developers.google.com/maps/documentation/tile/get-api-key)
+  on a Google Cloud project with billing enabled.
+- **Яндекс Карты** uses the street map from the
+  [Yandex Tiles API](https://yandex.ru/maps-api/docs/tiles-api/quickstart.html).
+
+For Google or Yandex, select the provider, enter your own browser API key and
+click **Сохранить и применить**. MEGA stores the key in plain text in
+`.local/config.yaml` and retrieves it when you select that provider. Use
+**Удалить ключ** to remove the selected provider's saved key. Restrict keys to their
+respective APIs and the app origin (by default `http://127.0.0.1:3030`).
+
+The **G**, **Y**, **O**, **E** links open Google Maps, Yandex Maps,
+OpenStreetMap and E-poisk in separate tabs. They work without API keys.
+
+## Name order
+
+The selector above each name field controls both search rows, results, copied
+text and map popups. Select either **Имя Отчество Фамилия** (default), for
+example `Иван Петрович Сидоров`, or **Фамилия Имя Отчество**, for example
+`Сидоров Иван Петрович`. You can leave off the patronymic in either case.
+MEGA saves this choice in `.local/config.yaml` as `nameOrder: iof` or
+`nameOrder: fio`. Existing `ifo` preferences migrate to `iof` on startup.
+In either order, one word searches surnames. Choose **Без фамилии** to search
+by given name or patronymic. The plot details preserve the original inscription.
 
 Use **Как искать** for examples. The controls follow the
 [public burial search form](https://epoisk.ru/burmsk/). The local matcher uses

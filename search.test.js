@@ -1,13 +1,87 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { inscriptions, readRegistryJson } from './import.js'
 import { search } from './search.js'
+import { openConfig } from './config.js'
+import { boundaries } from './boundaries.js'
+import { Worker } from 'node:worker_threads'
+import { once } from 'node:events'
 
 const db = new DatabaseSync(':memory:')
+
+test('local YAML preserves keys and name order across restarts and individual changes', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'mega-config-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'config.yaml')
+  const config = openConfig(dir)
+  assert.equal(config.nameOrder, 'iof')
+  config.update({ provider: 'google', key: 'example: #quoted' })
+  config.update({ provider: 'yandex', key: '000123' })
+  config.update({ nameOrder: 'fio' })
+  const restored = openConfig(dir)
+  assert.equal(restored.nameOrder, 'fio')
+  assert.equal(restored.update({ provider: 'google' }).key, 'example: #quoted')
+  assert.equal(restored.update({ provider: 'yandex' }).key, '000123')
+  assert.ok(restored.update({ nameOrder: 'wrong' }).error)
+  assert.ok(restored.update({ provider: '__proto__', key: 'x' }).error)
+  restored.update({ provider: 'google', key: '' })
+  assert.equal(openConfig(dir).update({ provider: 'google' }).key, '')
+  assert.equal(openConfig(dir).update({ provider: 'yandex' }).key, '000123')
+  assert.equal(openConfig(dir).nameOrder, 'fio')
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600)
+  const malformed = 'mapKeys: [broken'
+  writeFileSync(file, malformed)
+  assert.throws(() => openConfig(dir), /config.yaml/)
+  assert.equal(readFileSync(file, 'utf8'), malformed)
+})
+
+test('map on earlier databases filters by cemetery and viewport, including crossing edges', t => {
+  const registry = new DatabaseSync(':memory:')
+  t.after(() => registry.close())
+  registry.exec('CREATE TABLE plots(id INTEGER PRIMARY KEY, cemetery, number, gid TEXT, geo)')
+  const add = registry.prepare('INSERT INTO plots VALUES(NULL, ?, ?, ?, ?)')
+  const geo = '{"type":"Polygon","coordinates":[[[37,55],[38,55],[38,56],[37,56],[37,55]]]}'
+  add.run('Первое', '01', '123', geo)
+  add.run('Первое', '02', '124', '{coordinates=[[[37,55],[38,55],[38,56],[37,55]]], type=Polygon}')
+  add.run('Второе', '03', '125', geo)
+  add.run('Первое', '04', '126', 'bad geometry')
+  add.run('Первое', '05', '127', '{"type":"Point","coordinates":[37.5,55.5]}')
+  const view = { plot:'1', west:37.9, south:55.2, east:38.1, north:55.4 }
+  const result = boundaries(registry, view)
+  assert.deepEqual(result.rows.map(p => p.number), ['01','02'])
+  assert.deepEqual(result.rows[0].points[0], [37,55])
+  assert.equal(boundaries(registry, { ...view, west:38.01 }).rows.length, 0)
+  assert.throws(() => boundaries(registry, { ...view, west:'bad' }))
+})
+
+test('import includes uninscribed polygons on the map without changing search counts', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'mega-map-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'plots.json')
+  const target = join(dir, 'plots.sqlite')
+  const row = {
+    Cemetery:'Первое', PlaceNumber:'01', global_id:123, Inscription:[],
+    geoData:{ type:'Polygon', coordinates:[[[37,55],[38,55],[38,56],[37,55]]] }
+  }
+  writeFileSync(file, JSON.stringify([row, { ...row, PlaceNumber:'02', global_id:124,
+    Inscription:[{ Inscription:'Петров А.,1900,1980' }] }]))
+  const importer = new Worker(new URL('./import.js', import.meta.url), {
+    workerData: { file, target, filename:'plots.json' }
+  })
+  assert.deepEqual(await once(importer, 'exit'), [0])
+  const registry = new DatabaseSync(target, { readOnly:true })
+  t.after(() => registry.close())
+  assert.equal(search(registry, { cemetery:'Первое' }).total, 1)
+  const view = { plot:'1', west:37, south:55, east:38, north:56 }
+  const { rows } = boundaries(registry, view)
+  assert.equal(rows.length, 2)
+  assert.equal(rows.find(p => p.number === '01').gid, null)
+  assert.equal(rows.find(p => p.number === '02').gid, '124')
+})
 
 test('registry JSON decodes Cyrillic, nested geometry and inscriptions across read boundaries', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'mega-json-'))
@@ -59,6 +133,48 @@ Inscription:Красновская Елена Петровна,01.05.1910
 Inscription:Красновский Е. П.,год 1905,09.05.1970`)
 fixture(2, 'Inscription:Орлов Пётр Алексеевич,год 1930')
 const ids = params => search(db, params).rows.map(row => row.id)
+
+test('previous given-name-first config migrates without losing the saved keys', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'mega-order-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'config.yaml')
+  writeFileSync(file, 'nameOrder: ifo\nmapKeys:\n  google: demo\n')
+  const config = openConfig(dir)
+  assert.equal(config.nameOrder, 'iof')
+  assert.match(readFileSync(file, 'utf8'), /nameOrder: iof/)
+  assert.equal(config.update({ provider:'google' }).key, 'demo')
+})
+
+test('a patronymic can be omitted in either name order', () => {
+  db.exec('SAVEPOINT example')
+  try {
+    db.prepare('INSERT INTO plots VALUES(?,?,?,?)').run(3, 'Первое', '01', '101')
+    fixture(3, 'Inscription:Сидоров Иван Петрович')
+    for (const [nameOrder, short, full] of [
+      ['iof', 'Иван Сидоров', 'Иван Петрович Сидоров'],
+      ['fio', 'Сидоров Иван', 'Сидоров Иван Петрович']
+    ]) {
+      assert.deepEqual(ids({ nameOrder, fio:short }), [3])
+      assert.deepEqual(ids({ nameOrder, fio:full }), [3])
+      assert.deepEqual(ids({ nameOrder, fio:full.replace('Петрович', 'Павлович') }), [])
+      assert.deepEqual(ids({ nameOrder, fio2:full }), [3])
+    }
+  } finally {
+    db.exec('ROLLBACK TO example; RELEASE example')
+  }
+})
+
+test('given name first uses the surname index for both people and each alternative', () => {
+  const byName = params => ids({ nameOrder: 'iof', ...params })
+  assert.deepEqual(byName({ fio:'Елена Петровна Красновская', fio2:'Е. П. Красновский' }), [1])
+  assert.deepEqual(byName({ fio:'Елена Красновский' }), [1])
+  assert.deepEqual(byName({ fio:'Петр "Орлов" | Елен Красновск' }), [2,1])
+  assert.deepEqual(byName({ fio:'Пётр Алексеевич', mode:'2' }), [2])
+  assert.deepEqual(byName({ fio:'Орлов' }), [2])
+  assert.deepEqual(byName({ fio:'Пётр Орлов' }), [2])
+  assert.deepEqual(byName({ fio:'Орлов Пётр', nameOrder:'fio' }), [2])
+  assert.deepEqual(byName({ fio:'Пётр Орлов', nameOrder:'fio' }), [])
+})
 
 test('cemetery groups count distinct matching plots across page boundaries', () => {
   db.exec('SAVEPOINT grouping')

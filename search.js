@@ -2,23 +2,30 @@ export function normalize(value) {
   return value.toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}\d]+/gu, ' ').trim()
 }
 
-function namePattern(query, mode) {
+function namePattern(query, mode, order) {
   const alternatives = query.toLowerCase().replaceAll('ё', 'е').split('|').map(part => {
-    const words = []
+    const tokens = []
     for (const match of part.matchAll(/"([^"]+)"|«([^»]+)»|([\p{L}\d?~*]+)([$.]?)/gu)) {
       const quoted = match[1] || match[2]
-      const tokens = quoted ? normalize(quoted).split(' ') : [match[3]]
-      for (let token of tokens) {
-        const exact = quoted || match[4] === '$' || (match[4] === '.' && token.length === 1)
-        if (!exact && !words.length && mode !== '2')
-          token = token.replace(/(ск|цк)(ий|ая)$/, '$1').replace(/(ов|ев|ин)а$/, '$1')
-        if (!token || (token.match(/[?~*]/g) || []).length > 6) throw Error('Проверьте шаблон ФИО.')
-        const pattern = token.replaceAll('*', '.*').replaceAll('?', '.').replaceAll('~', '.?')
-        words.push({ prefix: token.split(/[?~*]/)[0], re: new RegExp(
-          (mode === '3' && !quoted ? '' : '^') + pattern + (exact ? '$' : ''), 'u') })
+      for (const token of quoted ? normalize(quoted).split(' ') : [match[3]]) {
+        const exact = Boolean(quoted) || match[4] === '$' || (match[4] === '.' && token.length === 1)
+        if (!token || (token.match(/[?~*]/g) || []).length > 6) throw Error('Проверьте шаблон имени.')
+        tokens.push({ token, exact, quoted })
       }
     }
-    if (!words.length) throw Error('Введите ФИО.')
+    if (!tokens.length) throw Error('Введите имя для поиска.')
+    // Move the surname to the indexed position for each alternative before
+    // building the prefix filter. Without a surname, keep the supplied order.
+    if (order === 'iof' && mode !== '2' && tokens.length > 1) tokens.unshift(tokens.pop())
+    const words = tokens.map(({ token, exact, quoted }, index) => {
+      if (!exact && index === 0 && mode !== '2')
+        token = token.replace(/(ск|цк)(ий|ая)$/, '$1').replace(/(ов|ев|ин)а$/, '$1')
+      const pattern = token.replaceAll('*', '.*').replaceAll('?', '.').replaceAll('~', '.?')
+      return {
+        prefix: token.split(/[?~*]/)[0],
+        re: new RegExp((mode === '3' && !quoted ? '' : '^') + pattern + (exact ? '$' : ''), 'u')
+      }
+    })
     return words
   })
   return {
@@ -60,7 +67,7 @@ export function search(db, params) {
   }
   function person(alias, suffix, first) {
     if (params['fio' + suffix]) {
-      const name = namePattern(params['fio' + suffix], params['mode' + suffix] || '1')
+      const name = namePattern(params['fio' + suffix], params['mode' + suffix] || '1', params.nameOrder)
       db.function('matches' + alias, name.test)
       if (name.prefixes.length && name.prefixes.every(Boolean))
         add('(' + name.prefixes.map(() => alias + '.norm GLOB ?').join(' OR ') + ')',

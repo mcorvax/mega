@@ -87,7 +87,7 @@ function registryRow(row) {
     if (typeof item?.Inscription !== 'string') throw Error('Ожидаются строки Inscription в массиве надписей.')
     return item.Inscription
   }).join('\n')
-  const geo = row.geodata_center || row.geoData
+  const geo = row.geoData || row.geodata_center
   return {
     ...row,
     global_id: String(row.global_id),
@@ -167,18 +167,23 @@ async function build({ file, target, filename }) {
   try {
     db.exec('PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-65536; BEGIN')
     db.exec(`CREATE TABLE plots(id INTEGER PRIMARY KEY, cemetery, number, gid TEXT, type, stone, geo, inscription);
+      CREATE TABLE unindexed(cemetery, number, geo);
       CREATE TABLE people(id INTEGER PRIMARY KEY, plot INTEGER, name, norm TEXT, born INTEGER, died INTEGER);
       CREATE TABLE info(filename, plots, people);`)
     const plot = db.prepare('INSERT INTO plots VALUES(NULL,?,?,?,?,?,?,?)')
+    const unindexed = db.prepare('INSERT INTO unindexed VALUES(?,?,?)')
     const person = db.prepare('INSERT INTO people VALUES(NULL,?,?,?,?,?)')
     let plots = 0
     let people = 0
     const read = /\.json$/i.test(filename) ? readRegistryJson : readWorkbook
     await read(file, row => {
       const names = inscriptions(row.Inscription)
-      if (!names.length) return
-      plot.run(row.Cemetery, row.PlaceNumber, row.global_id, row.GraveType, row.HasTombstone,
-        row.geodata_center || row.geoData, row.Inscription)
+      const geo = row.geoData || row.geodata_center
+      if (!names.length) {
+        if (geo) unindexed.run(row.Cemetery, row.PlaceNumber, geo)
+        return
+      }
+      plot.run(row.Cemetery, row.PlaceNumber, row.global_id, row.GraveType, row.HasTombstone, geo, row.Inscription)
       plots++
       for (const p of names) {
         person.run(plots, p.name, p.norm, p.born, p.died)
@@ -192,6 +197,7 @@ async function build({ file, target, filename }) {
     db.exec('COMMIT')
     for (const column of ['plot', 'norm', 'born', 'died'])
       db.exec('CREATE INDEX person_' + column + ' ON people(' + column + ')')
+    db.exec('CREATE INDEX unindexed_cemetery ON unindexed(cemetery)')
     db.exec('CREATE INDEX cemetery ON plots(cemetery); CREATE INDEX gid ON plots(gid); ANALYZE')
   } finally {
     db.close()
